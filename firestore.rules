@@ -1,0 +1,416 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'lj715433@gmail.com'
+      );
+    }
+
+    function isValidZone(zone) {
+      return zone in [
+        'Centro Campus',
+        'Zona Norte · Expedition',
+        'Zona Sur · Estadio',
+        'Corredor Garza Sada',
+        'Campus Norte',
+        'Distrito Central',
+        'Paseo del Faro',
+        'Zona Taller'
+      ];
+    }
+
+    function isValidStringArray(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    // --- Organization Membership Helpers ---
+    function isOrgMember(orgId) {
+      return isVerifiedUser() && exists(/databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid));
+    }
+
+    function orgMemberRole(orgId) {
+      return get(/databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid)).data.role;
+    }
+
+    function isOrgOwner(orgId) {
+      return isOrgMember(orgId) && orgMemberRole(orgId) == 'dueno';
+    }
+
+    function isOrgManager(orgId) {
+      return isOrgMember(orgId) && (orgMemberRole(orgId) == 'dueno' || orgMemberRole(orgId) == 'administrador');
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserPublicProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'savedIds', 'attendingIds', 'joinedIds', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'savedIds', 'attendingIds', 'joinedIds', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && isValidStringArray(data.savedIds, 100)
+        && isValidStringArray(data.attendingIds, 100)
+        && isValidStringArray(data.joinedIds, 100)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrganization(data) {
+      return data.keys().hasAll(['name', 'type', 'description', 'zone', 'ownerUid', 'verified', 'membersCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'type', 'description', 'zone', 'ownerUid', 'verified', 'membersCount', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.type in ['grupo_estudiantil', 'restaurante', 'negocio', 'congreso']
+        && data.description is string && data.description.size() >= 10 && data.description.size() <= 800
+        && isValidZone(data.zone)
+        && isValidId(data.ownerUid)
+        && data.verified is bool
+        && data.membersCount is int && data.membersCount >= 1 && data.membersCount <= 100000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrgMember(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'joinedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'role', 'inviteId', 'joinedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && (!('inviteId' in data) || isValidId(data.inviteId))
+        && data.role in ['dueno', 'administrador', 'miembro']
+        && data.joinedAt is timestamp;
+    }
+
+    function isValidOrgInvite(data) {
+      return data.keys().hasAll(['orgId', 'orgName', 'email', 'role', 'invitedByUid', 'orgOwnerUid', 'createdAt'])
+        && data.keys().hasOnly(['orgId', 'orgName', 'email', 'role', 'invitedByUid', 'orgOwnerUid', 'createdAt'])
+        && isValidId(data.orgId)
+        && data.orgName is string && data.orgName.size() >= 2 && data.orgName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.role in ['administrador', 'miembro']
+        && isValidId(data.invitedByUid)
+        && isValidId(data.orgOwnerUid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidListing(data) {
+      return data.keys().hasAll([
+          'title', 'category', 'categoryLabel', 'zone', 'address', 'schedule',
+          'isOpenNow', 'isFeatured', 'verified', 'rating', 'reviewCount',
+          'summary', 'fullDescription', 'contactEmail', 'contactPhone',
+          'visualVariant', 'mapX', 'mapY', 'createdByUid',
+          'upvotesCount', 'downvotesCount', 'approvalRate', 'weightedScore',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'category', 'categoryLabel', 'zone', 'address', 'schedule',
+          'isOpenNow', 'isFeatured', 'verified', 'rating', 'reviewCount',
+          'summary', 'fullDescription', 'contactEmail', 'contactPhone',
+          'visualVariant', 'mapX', 'mapY', 'organizationId', 'organizationName',
+          'createdByUid', 'upvotesCount', 'downvotesCount', 'approvalRate',
+          'weightedScore', 'eventDate', 'eventTime', 'membersCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+        && data.category in ['calendario', 'comunidades', 'proyectos', 'restaurantes', 'negocios', 'servicios']
+        && data.categoryLabel is string && data.categoryLabel.size() >= 2 && data.categoryLabel.size() <= 40
+        && isValidZone(data.zone)
+        && data.address is string && data.address.size() >= 2 && data.address.size() <= 180
+        && data.schedule is string && data.schedule.size() >= 2 && data.schedule.size() <= 100
+        && data.isOpenNow is bool
+        && data.isFeatured is bool
+        && data.verified is bool
+        && (data.rating is number && data.rating >= 0 && data.rating <= 5)
+        && (data.reviewCount is int && data.reviewCount >= 0)
+        && data.summary is string && data.summary.size() >= 5 && data.summary.size() <= 360
+        && data.fullDescription is string && data.fullDescription.size() >= 5 && data.fullDescription.size() <= 1200
+        && data.contactEmail is string && data.contactEmail.size() <= 200
+        && data.contactPhone is string && data.contactPhone.size() <= 40
+        && data.visualVariant in ['cafe', 'workshop', 'bookstore', 'community', 'project', 'event', 'bistro', 'techstore', 'repair']
+        && (data.mapX is number && data.mapX >= 0 && data.mapX <= 100)
+        && (data.mapY is number && data.mapY >= 0 && data.mapY <= 100)
+        && (!('organizationId' in data) || (data.organizationId is string && data.organizationId.size() <= 128))
+        && (!('organizationName' in data) || (data.organizationName is string && data.organizationName.size() <= 120))
+        && isValidId(data.createdByUid)
+        && (data.upvotesCount is int && data.upvotesCount >= 0)
+        && (data.downvotesCount is int && data.downvotesCount >= 0)
+        && (data.approvalRate is number && data.approvalRate >= 0 && data.approvalRate <= 100)
+        && (data.weightedScore is number && data.weightedScore >= 0 && data.weightedScore <= 1)
+        && (!('eventDate' in data) || (data.eventDate is string && data.eventDate.size() <= 40))
+        && (!('eventTime' in data) || (data.eventTime is string && data.eventTime.size() <= 60))
+        && (!('membersCount' in data) || (data.membersCount is int && data.membersCount >= 0))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidListingVote(data) {
+      return data.keys().hasAll(['uid', 'value', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'value', 'updatedAt'])
+        && isValidId(data.uid)
+        && (data.value == 1 || data.value == -1)
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Users (Split public/private to isolate PII)
+    match /users/{userId}/public/profile {
+      allow get: if isValidId(userId);
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && request.auth.uid == userId
+        && isValidUserPublicProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && request.auth.uid == userId
+        && isValidUserPublicProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time;
+    }
+
+    match /users/{userId}/private/info {
+      allow get: if isValidId(userId) && isVerifiedUser() && (request.auth.uid == userId || isAdmin());
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && request.auth.uid == userId
+        && isValidUserPrivateInfo(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && request.auth.uid == userId
+        && isValidUserPrivateInfo(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['savedIds', 'attendingIds', 'joinedIds', 'updatedAt']);
+    }
+
+    // Organizations & Internal Roles (dueño, administrador, miembro)
+    match /organizations/{orgId} {
+      allow get: if isValidId(orgId);
+      allow list: if true;
+
+      allow create: if isVerifiedUser()
+        && isValidId(orgId)
+        && isValidOrganization(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().verified == false
+        && incoming().membersCount == 1
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid));
+
+      allow update: if isVerifiedUser()
+        && isValidId(orgId)
+        && isValidOrganization(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOrgManager(orgId) && incoming().verified == existing().verified && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'type', 'description', 'zone', 'updatedAt'])) ||
+          (isOrgManager(orgId) && incoming().verified == existing().verified && incoming().diff(existing()).affectedKeys().hasOnly(['membersCount', 'updatedAt'])) ||
+          (incoming().verified == existing().verified
+            && incoming().diff(existing()).affectedKeys().hasOnly(['membersCount', 'updatedAt'])
+            && incoming().membersCount == existing().membersCount + 1
+            && existsAfter(/databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid)))
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(orgId) && (isOrgOwner(orgId) || isAdmin());
+
+      match /members/{memberUid} {
+        allow get: if isValidId(orgId) && isValidId(memberUid);
+        allow list: if isValidId(orgId);
+
+        allow create: if isVerifiedUser()
+          && isValidId(orgId)
+          && isValidId(memberUid)
+          && isValidOrgMember(incoming())
+          && incoming().uid == memberUid
+          && incoming().joinedAt == request.time
+          && (
+            // Owner bootstrapping during org creation
+            (memberUid == request.auth.uid
+              && incoming().role == 'dueno'
+              && getAfter(/databases/$(database)/documents/organizations/$(orgId)).data.ownerUid == request.auth.uid) ||
+            // Invited user accepting invite with verified email
+            (memberUid == request.auth.uid
+              && ('inviteId' in incoming())
+              && exists(/databases/$(database)/documents/organizations/$(orgId)/invites/$(incoming().inviteId))
+              && get(/databases/$(database)/documents/organizations/$(orgId)/invites/$(incoming().inviteId)).data.email == request.auth.token.email
+              && get(/databases/$(database)/documents/organizations/$(orgId)/invites/$(incoming().inviteId)).data.role == incoming().role) ||
+            // Public join strictly as basic 'miembro'
+            (memberUid == request.auth.uid
+              && incoming().role == 'miembro'
+              && exists(/databases/$(database)/documents/organizations/$(orgId))) ||
+            // Manager directly adding a member
+            (isOrgManager(orgId) && incoming().role in ['administrador', 'miembro'])
+          );
+
+        allow update: if isVerifiedUser()
+          && isValidId(orgId)
+          && isValidId(memberUid)
+          && isValidOrgMember(incoming())
+          && incoming().uid == existing().uid
+          && incoming().joinedAt == existing().joinedAt
+          && (
+            (isOrgOwner(orgId) && existing().role != 'dueno' && incoming().role in ['administrador', 'miembro'] && incoming().diff(existing()).affectedKeys().hasOnly(['role'])) ||
+            (isOrgManager(orgId) && existing().role == 'miembro' && incoming().role == 'miembro' && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL']))
+          );
+
+        allow delete: if isVerifiedUser()
+          && isValidId(orgId)
+          && isValidId(memberUid)
+          && existing().role != 'dueno'
+          && (isOrgOwner(orgId) || (isOrgManager(orgId) && existing().role == 'miembro') || memberUid == request.auth.uid || isAdmin());
+      }
+
+      match /invites/{inviteId} {
+        allow get: if isVerifiedUser()
+          && isValidId(orgId)
+          && isValidId(inviteId)
+          && (existing().email == request.auth.token.email || isOrgManager(orgId) || isAdmin());
+
+        allow list: if isVerifiedUser()
+          && (resource.data.email == request.auth.token.email || resource.data.invitedByUid == request.auth.uid || resource.data.orgOwnerUid == request.auth.uid);
+
+        allow create: if isVerifiedUser()
+          && isValidId(orgId)
+          && isValidId(inviteId)
+          && isValidOrgInvite(incoming())
+          && incoming().orgId == orgId
+          && incoming().invitedByUid == request.auth.uid
+          && incoming().orgOwnerUid == get(/databases/$(database)/documents/organizations/$(orgId)).data.ownerUid
+          && incoming().createdAt == request.time
+          && isOrgManager(orgId);
+
+        allow delete: if isVerifiedUser()
+          && isValidId(orgId)
+          && isValidId(inviteId)
+          && (existing().email == request.auth.token.email || isOrgManager(orgId) || isAdmin());
+      }
+    }
+
+    // Collection group query rule for a user's pending organization invites
+    match /{path=**}/invites/{inviteId} {
+      allow list: if isVerifiedUser() && resource.data.email == request.auth.token.email;
+    }
+
+    // Collection group query rule for fetching user's own organization memberships
+    match /{path=**}/members/{memberUid} {
+      allow list: if isVerifiedUser() && resource.data.uid == request.auth.uid;
+    }
+
+    // Directory Listings & Events
+    match /listings/{listingId} {
+      allow get: if isValidId(listingId);
+      allow list: if true;
+
+      allow create: if isVerifiedUser()
+        && isValidId(listingId)
+        && isValidListing(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().verified == false
+        && incoming().upvotesCount == 0
+        && incoming().downvotesCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          !('organizationId' in incoming()) ||
+          incoming().organizationId == '' ||
+          isOrgManager(incoming().organizationId)
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(listingId)
+        && isValidListing(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Platform Admin
+          isAdmin() ||
+          // Action 2: Creator or Organization Manager editing listing details
+          ((existing().createdByUid == request.auth.uid || ('organizationId' in existing() && existing().organizationId != '' && isOrgManager(existing().organizationId)))
+            && incoming().verified == existing().verified
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'summary', 'fullDescription', 'address', 'schedule', 'isOpenNow', 'zone', 'eventDate', 'eventTime', 'updatedAt'])) ||
+          // Action 3: Reddit-style vote count update synchronized with user's vote doc
+          (incoming().verified == existing().verified
+            && incoming().isFeatured == existing().isFeatured
+            && incoming().diff(existing()).affectedKeys().hasOnly(['upvotesCount', 'downvotesCount', 'approvalRate', 'weightedScore', 'updatedAt'])
+            && (existsAfter(/databases/$(database)/documents/listings/$(listingId)/votes/$(request.auth.uid)) || exists(/databases/$(database)/documents/listings/$(listingId)/votes/$(request.auth.uid))))
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(listingId)
+        && (
+          isAdmin() ||
+          existing().createdByUid == request.auth.uid ||
+          ('organizationId' in existing() && existing().organizationId != '' && isOrgManager(existing().organizationId))
+        );
+
+      match /votes/{voterUid} {
+        allow get: if isVerifiedUser() && isValidId(listingId) && isValidId(voterUid) && request.auth.uid == voterUid;
+        allow list: if isVerifiedUser() && resource.data.uid == request.auth.uid;
+
+        allow create, update: if isVerifiedUser()
+          && isValidId(listingId)
+          && isValidId(voterUid)
+          && request.auth.uid == voterUid
+          && isValidListingVote(incoming())
+          && incoming().uid == request.auth.uid
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/listings/$(listingId));
+
+        allow delete: if isVerifiedUser()
+          && isValidId(listingId)
+          && isValidId(voterUid)
+          && request.auth.uid == voterUid;
+      }
+    }
+
+    // Collection group query rule for fetching user's own votes
+    match /{path=**}/votes/{voterUid} {
+      allow list: if isVerifiedUser() && resource.data.uid == request.auth.uid;
+    }
+  }
+}

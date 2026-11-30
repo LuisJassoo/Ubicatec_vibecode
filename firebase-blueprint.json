@@ -1,0 +1,393 @@
+{
+  "entities": {
+    "UserPublicProfile": {
+      "title": "UserPublicProfile",
+      "description": "Public profile information for an authenticated UBICATEC user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Private user account data and personal saved/attending state.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "savedIds": {
+          "type": "array"
+        },
+        "attendingIds": {
+          "type": "array"
+        },
+        "joinedIds": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "savedIds", "attendingIds", "joinedIds", "updatedAt"]
+    },
+    "Organization": {
+      "title": "Organization",
+      "description": "Allied organization profile (student group, restaurant, business, or congress).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "type": {
+          "type": "string",
+          "enum": ["grupo_estudiantil", "restaurante", "negocio", "congreso"]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 800
+        },
+        "zone": {
+          "type": "string",
+          "enum": [
+            "Centro Campus",
+            "Zona Norte · Expedition",
+            "Zona Sur · Estadio",
+            "Corredor Garza Sada",
+            "Campus Norte",
+            "Distrito Central",
+            "Paseo del Faro",
+            "Zona Taller"
+          ]
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "membersCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "type", "description", "zone", "ownerUid", "verified", "membersCount", "createdAt", "updatedAt"]
+    },
+    "OrganizationMember": {
+      "title": "OrganizationMember",
+      "description": "Membership record inside an organization with internal role.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "role": {
+          "type": "string",
+          "enum": ["dueno", "administrador", "miembro"]
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "role", "joinedAt"]
+    },
+    "OrganizationInvite": {
+      "title": "OrganizationInvite",
+      "description": "Pending invitation for a user email to join an organization with an assigned role.",
+      "type": "object",
+      "properties": {
+        "orgId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orgName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "role": {
+          "type": "string",
+          "enum": ["administrador", "miembro"]
+        },
+        "invitedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orgOwnerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["orgId", "orgName", "email", "role", "invitedByUid", "orgOwnerUid", "createdAt"]
+    },
+    "Listing": {
+      "title": "Listing",
+      "description": "Directory place, service, community, project, or event in UBICATEC.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "category": {
+          "type": "string",
+          "enum": ["calendario", "comunidades", "proyectos", "restaurantes", "negocios", "servicios"]
+        },
+        "categoryLabel": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "zone": {
+          "type": "string",
+          "enum": [
+            "Centro Campus",
+            "Zona Norte · Expedition",
+            "Zona Sur · Estadio",
+            "Corredor Garza Sada",
+            "Campus Norte",
+            "Distrito Central",
+            "Paseo del Faro",
+            "Zona Taller"
+          ]
+        },
+        "address": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 180
+        },
+        "schedule": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "isOpenNow": {
+          "type": "boolean"
+        },
+        "isFeatured": {
+          "type": "boolean"
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "rating": {
+          "type": "number"
+        },
+        "reviewCount": {
+          "type": "integer"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 360
+        },
+        "fullDescription": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1200
+        },
+        "contactEmail": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "contactPhone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "visualVariant": {
+          "type": "string",
+          "enum": ["cafe", "workshop", "bookstore", "community", "project", "event", "bistro", "techstore", "repair"]
+        },
+        "mapX": {
+          "type": "number"
+        },
+        "mapY": {
+          "type": "number"
+        },
+        "organizationId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "organizationName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "upvotesCount": {
+          "type": "integer"
+        },
+        "downvotesCount": {
+          "type": "integer"
+        },
+        "approvalRate": {
+          "type": "number"
+        },
+        "weightedScore": {
+          "type": "number"
+        },
+        "eventDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "eventTime": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "membersCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "category",
+        "categoryLabel",
+        "zone",
+        "address",
+        "schedule",
+        "isOpenNow",
+        "isFeatured",
+        "verified",
+        "rating",
+        "reviewCount",
+        "summary",
+        "fullDescription",
+        "contactEmail",
+        "contactPhone",
+        "visualVariant",
+        "mapX",
+        "mapY",
+        "createdByUid",
+        "upvotesCount",
+        "downvotesCount",
+        "approvalRate",
+        "weightedScore",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ListingVote": {
+      "title": "ListingVote",
+      "description": "Individual Reddit-style upvote (+1) or downvote (-1) by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "value": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "value", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/public/profile": {
+      "schema": { "$ref": "#/entities/UserPublicProfile" },
+      "description": "Public display name and avatar for an authenticated user."
+    },
+    "/users/{userId}/private/info": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Private email and saved/attending preferences for a user."
+    },
+    "/organizations/{orgId}": {
+      "schema": { "$ref": "#/entities/Organization" },
+      "description": "Allied organization profile."
+    },
+    "/organizations/{orgId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/OrganizationMember" },
+      "description": "Internal role membership for an organization."
+    },
+    "/organizations/{orgId}/invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/OrganizationInvite" },
+      "description": "Pending invitations to join an organization."
+    },
+    "/listings/{listingId}": {
+      "schema": { "$ref": "#/entities/Listing" },
+      "description": "Directory items, businesses, services, communities, projects, and events."
+    },
+    "/listings/{listingId}/votes/{voterUid}": {
+      "schema": { "$ref": "#/entities/ListingVote" },
+      "description": "Per-user vote record on a listing or event."
+    }
+  }
+}

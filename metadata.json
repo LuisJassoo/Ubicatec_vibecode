@@ -1,0 +1,6 @@
+{
+  "name": "UBICATEC",
+  "description": "Plataforma de descubrimiento local para encontrar restaurantes, negocios, servicios, comunidades, eventos y proyectos en UBICATEC.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
